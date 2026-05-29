@@ -1,0 +1,10 @@
+# Normaliza todos os arquivos de texto para LF no repositório.
+# Isso evita diffs de "CRLF vs LF" quando desenvolvedores Windows e Linux
+# colaboram no mesmo projeto.
+* text=auto eol=lf
+
+# Arquivos binários — git não deve tentar converter
+*.db    binary
+*.png   binary
+*.jpg   binary
+*.ico   binary

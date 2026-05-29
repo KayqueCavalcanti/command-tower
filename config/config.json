@@ -1,0 +1,45 @@
+{
+  "health_checks": [
+    {
+      "name": "GitLab",
+      "description": "Plataforma de versionamento e CI/CD",
+      "url": "https://gitlab.com",
+      "timeout": 5,
+      "type": "http",
+      "expected_status_codes": [200, 301, 302]
+    },
+    {
+      "name": "Nexus",
+      "description": "Repositório de artefatos Maven/Docker",
+      "url": "https://repo1.maven.org/maven2/",
+      "timeout": 5,
+      "type": "http",
+      "expected_status_codes": [200]
+    },
+    {
+      "name": "UrbanCode",
+      "description": "Plataforma de deploy contínuo IBM",
+      "url": "http://urbancode.internal.example.com",
+      "timeout": 3,
+      "type": "http",
+      "expected_status_codes": [200]
+    },
+    {
+      "name": "Apptio",
+      "description": "Plataforma de gestão financeira de TI",
+      "url": "http://apptio.internal.example.com",
+      "timeout": 3,
+      "type": "http",
+      "expected_status_codes": [200]
+    }
+  ],
+  "audit": {
+    "inactivity_threshold_days": 30,
+    "authorized_admins": ["admin.ops", "sre.lead"],
+    "users_file": "config/users_mock.json"
+  },
+  "alerts": {
+    "slack_webhook_url": "",
+    "notify_on_statuses": ["Offline", "Degradado"]
+  }
+}

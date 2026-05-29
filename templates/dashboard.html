@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Torre de Comando</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+
+  <header class="header">
+    <div class="header-inner">
+      <div>
+        <h1 class="header-title">&#9881; Torre de Comando</h1>
+        <p class="header-subtitle">Monitor de Saúde e Governança de Ferramentas Críticas</p>
+      </div>
+      <div class="header-controls">
+        <span class="refresh-label">Próxima atualização: <strong id="refresh-countdown">60s</strong></span>
+        <button id="btn-refresh" class="btn-refresh" onclick="loadAll()">&#8635; Atualizar</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Thin progress bar that fills over 60 seconds -->
+  <div class="countdown-rail">
+    <div id="refresh-bar" class="countdown-fill"></div>
+  </div>
+
+  <main class="container">
+
+    <!-- ── HEALTH CHECK ──────────────────────────────────────────── -->
+    <section class="section">
+      <h2 class="section-title">Status das Ferramentas</h2>
+      <div id="health-grid" class="health-grid">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+    </section>
+
+    <!-- ── AUDIT ─────────────────────────────────────────────────── -->
+    <section class="section">
+      <h2 class="section-title">Auditoria de Usuários</h2>
+
+      <div id="audit-summary" class="audit-summary-row" style="display:none;">
+        <div class="summary-chip total">Total: <strong id="sum-total">–</strong></div>
+        <div class="summary-chip flagged">Irregulares: <strong id="sum-flagged">–</strong></div>
+        <div class="summary-chip compliant">Conformes: <strong id="sum-compliant">–</strong></div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Usuário</th><th>Nome</th><th>Perfil</th>
+              <th>Último Login</th><th>Conta</th><th>Ocorrências</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody">
+            <tr><td colspan="6" class="loading-cell">Carregando dados...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ── ALERT HISTORY ─────────────────────────────────────────── -->
+    <section class="section" id="alert-section" style="display:none;">
+      <h2 class="section-title">Histórico de Transições de Estado</h2>
+      <div class="table-wrapper">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Ferramenta</th><th>De</th><th>Para</th>
+              <th>Detectado em</th><th>Alerta</th>
+            </tr>
+          </thead>
+          <tbody id="alert-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    Torre de Comando &mdash; Portfolio DevOps &mdash;
+    <span id="last-updated">–</span>
+  </footer>
+
+  <script>
+    /* ── Constants ──────────────────────────────────────────────────── */
+    const REFRESH_SECONDS = 60;
+
+    const STATUS_BADGE = {
+      "Online":    "badge-online",
+      "Degradado": "badge-degraded",
+      "Offline":   "badge-offline",
+    };
+    const STATUS_ICON = {
+      "Online": "●", "Degradado": "◐", "Offline": "○",
+    };
+
+    /* ── Countdown timer ────────────────────────────────────────────── */
+    let _countdownTimer = null;
+
+    function startCountdown() {
+      if (_countdownTimer) clearInterval(_countdownTimer);
+
+      const bar   = document.getElementById("refresh-bar");
+      const label = document.getElementById("refresh-countdown");
+      let elapsed = 0;
+
+      // Reset without animation, then let CSS transition handle the fill.
+      bar.style.transition = "none";
+      bar.style.width = "0%";
+      bar.offsetWidth; // force reflow so the reset applies before transitions re-enable
+
+      _countdownTimer = setInterval(() => {
+        elapsed++;
+        bar.style.transition = "width 0.9s linear";
+        bar.style.width = `${(elapsed / REFRESH_SECONDS) * 100}%`;
+        label.textContent = `${REFRESH_SECONDS - elapsed}s`;
+
+        if (elapsed >= REFRESH_SECONDS) {
+          clearInterval(_countdownTimer);
+          loadAll();
+        }
+      }, 1000);
+    }
+
+    /* ── Sparkline SVG renderer ─────────────────────────────────────── */
+    function drawSparkline(data, width = 160, height = 34) {
+      const valid = data.filter(d => d.response_time_ms != null);
+      if (valid.length < 2) {
+        return `<span class="no-data-spark">${valid.length === 0 ? "sem dados" : "aguardando..."}</span>`;
+      }
+
+      const times = data.map(d => d.response_time_ms ?? 0);
+      const max   = Math.max(...times.filter(t => t > 0)) || 1;
+      const PAD   = 4;
+      const eH    = height - PAD * 2;
+      const xStep = width / Math.max(data.length - 1, 1);
+
+      // Build contiguous line segments (break at offline points).
+      const segments = [];
+      let seg = [];
+      data.forEach((d, i) => {
+        const x = (i * xStep).toFixed(1);
+        if (d.response_time_ms != null) {
+          const norm = d.response_time_ms / max;
+          const y    = (PAD + eH - norm * eH).toFixed(1);
+          seg.push(`${x},${y}`);
+        } else {
+          if (seg.length) { segments.push(seg.join(" ")); seg = []; }
+        }
+      });
+      if (seg.length) segments.push(seg.join(" "));
+
+      const lines = segments
+        .map(pts => `<polyline points="${pts}" class="spark-line"/>`)
+        .join("");
+
+      const dots = data.map((d, i) => {
+        const x = (i * xStep).toFixed(1);
+        if (d.response_time_ms == null) {
+          return `<circle cx="${x}" cy="${height/2}" r="2" class="spark-dot-offline"/>`;
+        }
+        const y   = (PAD + eH - (d.response_time_ms / max) * eH).toFixed(1);
+        const cls = d.status === "Online"    ? "spark-dot-online"
+                  : d.status === "Degradado" ? "spark-dot-degraded"
+                  :                            "spark-dot-offline";
+        return `<circle cx="${x}" cy="${y}" r="2" class="${cls}"/>`;
+      }).join("");
+
+      const last = valid[valid.length - 1]?.response_time_ms ?? null;
+      const lbl  = last != null ? `${last.toFixed(0)} ms` : "";
+
+      return `
+        <div class="sparkline-wrap">
+          <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" class="sparkline-svg">
+            ${lines}${dots}
+          </svg>
+          <span class="spark-label">${lbl}</span>
+        </div>`;
+    }
+
+    /* ── Health Check ───────────────────────────────────────────────── */
+    async function loadHealth() {
+      const grid = document.getElementById("health-grid");
+      try {
+        const res  = await fetch("/api/health");
+        const data = await res.json();
+
+        grid.innerHTML = "";
+        data.forEach(tool => {
+          const cls  = STATUS_BADGE[tool.status] ?? "badge-offline";
+          const icon = STATUS_ICON[tool.status]  ?? "○";
+          const rt   = tool.response_time_ms != null
+            ? `${tool.response_time_ms} ms` : "–";
+          const sparkId = `spark-${tool.tool_name.replace(/\s+/g, "-")}`;
+
+          grid.innerHTML += `
+            <div class="health-card ${cls}-card">
+              <div class="card-header">
+                <span class="tool-name">${tool.tool_name}</span>
+                <span class="badge ${cls}">${icon} ${tool.status}</span>
+              </div>
+              <div class="card-body">
+                <div class="metric">
+                  <span class="metric-label">Latência</span>
+                  <span class="metric-value">${rt}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">HTTP</span>
+                  <span class="metric-value">${tool.http_status_code ?? "–"}</span>
+                </div>
+                <div class="card-message">${tool.message ?? ""}</div>
+                <div id="${sparkId}" class="spark-container">
+                  <span class="no-data-spark">carregando histórico...</span>
+                </div>
+                <div class="card-ts">${formatTime(tool.checked_at)}</div>
+              </div>
+            </div>`;
+        });
+      } catch (e) {
+        grid.innerHTML = `<div class="error-banner">Erro ao carregar health checks: ${e.message}</div>`;
+      }
+    }
+
+    /* ── History + Sparklines ───────────────────────────────────────── */
+    async function loadHistory() {
+      try {
+        const res  = await fetch("/api/health/history?limit=20");
+        const data = await res.json();
+        for (const [name, records] of Object.entries(data)) {
+          const el = document.getElementById(`spark-${name.replace(/\s+/g, "-")}`);
+          if (el) el.innerHTML = drawSparkline(records);
+        }
+      } catch (_) {
+        // Sparklines are enhancement-only — silent failure is acceptable.
+      }
+    }
+
+    /* ── Alert History ──────────────────────────────────────────────── */
+    async function loadAlertHistory() {
+      try {
+        const res  = await fetch("/api/alerts/history?limit=10");
+        const data = await res.json();
+        const section = document.getElementById("alert-section");
+        const tbody   = document.getElementById("alert-tbody");
+
+        if (!data.length) { section.style.display = "none"; return; }
+
+        section.style.display = "block";
+        tbody.innerHTML = data.map(ev => {
+          const oldCls = STATUS_BADGE[ev.old_status] ?? "badge-offline";
+          const newCls = STATUS_BADGE[ev.new_status] ?? "badge-offline";
+          const alertTag = ev.alert_sent
+            ? `<span class="badge-compliant-tag">&#128276; Enviado</span>`
+            : `<span class="flag-tag">Não enviado</span>`;
+          return `
+            <tr>
+              <td class="mono">${ev.tool_name}</td>
+              <td><span class="badge ${oldCls}">${STATUS_ICON[ev.old_status] ?? "○"} ${ev.old_status}</span></td>
+              <td><span class="badge ${newCls}">${STATUS_ICON[ev.new_status] ?? "○"} ${ev.new_status}</span></td>
+              <td>${formatTime(ev.changed_at)}</td>
+              <td>${alertTag}</td>
+            </tr>`;
+        }).join("");
+      } catch (_) {}
+    }
+
+    /* ── Audit ──────────────────────────────────────────────────────── */
+    async function loadAudit() {
+      const tbody   = document.getElementById("audit-tbody");
+      const summary = document.getElementById("audit-summary");
+      try {
+        const res  = await fetch("/api/audit");
+        const data = await res.json();
+
+        document.getElementById("sum-total").textContent     = data.summary.total_users;
+        document.getElementById("sum-flagged").textContent   = data.summary.flagged;
+        document.getElementById("sum-compliant").textContent = data.summary.compliant;
+        summary.style.display = "flex";
+
+        tbody.innerHTML = "";
+        data.users.forEach(u => {
+          const flags = u.flags.length
+            ? u.flags.map(f => `<span class="flag-tag">${f}</span>`).join(" ")
+            : `<span class="badge-compliant-tag">&#10003; Conforme</span>`;
+          const rowClass = u.flags.length ? "row-flagged" : "";
+          tbody.innerHTML += `
+            <tr class="${rowClass}">
+              <td class="mono">${u.username}</td>
+              <td>${u.name}</td>
+              <td><span class="profile-tag profile-${u.profile.toLowerCase()}">${u.profile}</span></td>
+              <td>${u.last_login}</td>
+              <td>
+                <span class="status-dot ${u.status === "active" ? "dot-active" : "dot-inactive"}"></span>
+                ${u.status}
+              </td>
+              <td>${flags}</td>
+            </tr>`;
+        });
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="error-cell">Erro: ${e.message}</td></tr>`;
+      }
+    }
+
+    /* ── Utilities ──────────────────────────────────────────────────── */
+    function formatTime(isoStr) {
+      if (!isoStr) return "–";
+      return new Date(isoStr).toLocaleString("pt-BR", { hour12: false });
+    }
+
+    function setLastUpdated() {
+      document.getElementById("last-updated").textContent =
+        "Atualizado em " + new Date().toLocaleTimeString("pt-BR");
+    }
+
+    /* ── Orchestrator ───────────────────────────────────────────────── */
+    async function loadAll() {
+      const btn = document.getElementById("btn-refresh");
+      btn.disabled = true;
+
+      // Health + audit run in parallel; history waits for health cards to render.
+      await Promise.all([loadHealth(), loadAudit()]);
+      await Promise.all([loadHistory(), loadAlertHistory()]);
+
+      setLastUpdated();
+      startCountdown();
+      btn.disabled = false;
+    }
+
+    document.addEventListener("DOMContentLoaded", loadAll);
+  </script>
+</body>
+</html>

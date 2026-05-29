@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "username": "joao.silva",
+    "name": "João Silva",
+    "profile": "Developer",
+    "last_login": "2026-05-20",
+    "status": "active"
+  },
+  {
+    "id": 2,
+    "username": "maria.santos",
+    "name": "Maria Santos",
+    "profile": "Admin",
+    "last_login": "2026-05-15",
+    "status": "active"
+  },
+  {
+    "id": 3,
+    "username": "carlos.lima",
+    "name": "Carlos Lima",
+    "profile": "Developer",
+    "last_login": "2026-03-10",
+    "status": "active"
+  },
+  {
+    "id": 4,
+    "username": "ana.costa",
+    "name": "Ana Costa",
+    "profile": "Admin",
+    "last_login": "2026-04-01",
+    "status": "active"
+  },
+  {
+    "id": 5,
+    "username": "pedro.rocha",
+    "name": "Pedro Rocha",
+    "profile": "Viewer",
+    "last_login": "2026-05-28",
+    "status": "active"
+  },
+  {
+    "id": 6,
+    "username": "admin.ops",
+    "name": "Ops Admin",
+    "profile": "Admin",
+    "last_login": "2026-05-27",
+    "status": "active"
+  },
+  {
+    "id": 7,
+    "username": "lucas.ferreira",
+    "name": "Lucas Ferreira",
+    "profile": "Developer",
+    "last_login": "2026-02-14",
+    "status": "inactive"
+  },
+  {
+    "id": 8,
+    "username": "sre.lead",
+    "name": "SRE Lead",
+    "profile": "Admin",
+    "last_login": "2026-05-29",
+    "status": "active"
+  },
+  {
+    "id": 9,
+    "username": "mariana.alves",
+    "name": "Mariana Alves",
+    "profile": "Auditor",
+    "last_login": "2026-01-05",
+    "status": "inactive"
+  },
+  {
+    "id": 10,
+    "username": "diego.mendes",
+    "name": "Diego Mendes",
+    "profile": "Admin",
+    "last_login": "2026-05-10",
+    "status": "active"
+  }
+]

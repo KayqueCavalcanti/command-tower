@@ -1,0 +1,89 @@
+# ─────────────────────────────────────────────────────────────────────
+# Torre de Comando — Pipeline GitLab CI/CD
+#
+# Estágios:
+#   lint  → Análise estática (flake8) para capturar erros de estilo e lógica cedo.
+#   test  → Testes unitários com relatório de cobertura.
+#   build → Valida que o app Flask inicia sem erros (smoke test).
+#
+# Decisões de design:
+#   - Usa pipeline sem Dockerfile para manter baixa complexidade no portfólio
+#     enquanto demonstra boas práticas reais de CI.
+#   - Cada estágio falha rápido, evitando executar estágios caros após erro de lint.
+#   - Artefatos (XML de cobertura) são retidos para o GitLab exibir tendências
+#     de cobertura no widget de Merge Request.
+# ─────────────────────────────────────────────────────────────────────
+
+image: python:3.11-slim
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  # Impede o Python de gravar arquivos .pyc no repositório.
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+
+# Cache de downloads do pip entre execuções de pipeline para acelerar a instalação.
+cache:
+  paths:
+    - .cache/pip/
+
+stages:
+  - lint
+  - test
+  - build
+
+# ── Configuração compartilhada ────────────────────────────────────────
+.base:
+  before_script:
+    - pip install --quiet --upgrade pip
+    - pip install --quiet -r requirements.txt
+
+# ── Estágio: lint ─────────────────────────────────────────────────────
+flake8:
+  extends: .base
+  stage: lint
+  script:
+    # E501: linha muito longa (120 chars é pragmático para monitores modernos)
+    # W503: quebra de linha antes de operador binário (conflita com o estilo Black)
+    - flake8 app/ tests/ run.py
+        --max-line-length=120
+        --extend-ignore=W503
+        --statistics
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ── Estágio: test ─────────────────────────────────────────────────────
+pytest:
+  extends: .base
+  stage: test
+  script:
+    - pytest tests/
+        --tb=short
+        --cov=app
+        --cov-report=term-missing
+        --cov-report=xml:coverage.xml
+        -v
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    expire_in: 7 dias
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# ── Estágio: build (smoke test) ───────────────────────────────────────
+smoke-test:
+  extends: .base
+  stage: build
+  script:
+    # Verifica que a factory do Flask executa sem erros de importação ou
+    # falhas de configuração. Código de saída não-zero aqui captura importações
+    # quebradas que o linter poderia não detectar.
+    - python -c "from app import create_app; app = create_app(); print('Factory do app OK')"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
