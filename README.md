@@ -17,7 +17,7 @@
 
 ---
 
-## 📋 Índice
+## Índice
 
 1. [Sobre o Projeto](#sobre-o-projeto)
 2. [Screenshots](#screenshots)
@@ -41,9 +41,9 @@ A **Torre de Comando** é uma aplicação web full-stack construída do zero em 
 
 | Módulo | Responsabilidade |
 |---|---|
-| 🟢 **Health Check** | Sonda GitLab, Nexus, UrbanCode e Apptio via HTTP GET, classifica cada ferramenta como `Online`, `Degradado` ou `Offline` com base em código de status e latência, e persiste o histórico em SQLite para análise de tendência via sparklines |
-| 🔍 **Auditoria de Usuários** | Aplica regras de conformidade configuráveis sobre uma base de usuários: detecta inativos há mais de 30 dias e administradores não autorizados. Cada regra é um componente independente e substituível |
-| 🔔 **Alertas** | Detecta transições de estado (Online → Offline) e dispara notificações via Slack Incoming Webhook, registrando cada evento no banco de dados |
+|  **Health Check** | Sonda GitLab, Nexus, UrbanCode e Apptio via HTTP GET, classifica cada ferramenta como `Online`, `Degradado` ou `Offline` com base em código de status e latência, e persiste o histórico em SQLite para análise de tendência via sparklines |
+|  **Auditoria de Usuários** | Aplica regras de conformidade configuráveis sobre uma base de usuários: detecta inativos há mais de 30 dias e administradores não autorizados. Cada regra é um componente independente e substituível |
+|  **Alertas** | Detecta transições de estado (Online → Offline) e dispara notificações via Slack Incoming Webhook, registrando cada evento no banco de dados |
 
 O projeto foi construído aplicando rigorosamente **Clean Code**, **Design Patterns GoF** e os cinco **princípios SOLID**, com código que demonstra maturidade técnica além do esperado para um Júnior.
 
